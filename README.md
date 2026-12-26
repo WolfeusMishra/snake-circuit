@@ -1,5 +1,7 @@
 # Snake Circuit
 
+[Play in your browser](https://wolfeusmishra.github.io/snake-circuit/) · [Free use and proprietary license](LICENSE)
+
 An offline arcade game by **Wolfeus LakeHouse**.
 
 Download `index.html` and open it in a browser. The file contains the entire game and requires no internet connection. To play online, serve the file from a web server.
