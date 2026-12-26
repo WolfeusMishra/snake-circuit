@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="author" content="Wolfeus LakeHouse">
+<meta name="theme-color" content="#100f26">
+<title>Snake Circuit | Wolfeus LakeHouse</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #29264b, #09091a 74%);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font: bold 14px monospace;
+  color: #dfdafa;
+}
+main {
+  width: min(100vw, 66.667vh, 640px);
+  width: min(100vw, 66.667dvh, 640px);
+  aspect-ratio: 2/3;
+  position: relative;
+  container-type: inline-size;
+  box-shadow: 0 0 0 1px #44406a, 0 10px 80px #0009;
+  touch-action: none;
+}
+canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated }
+button {
+  font: inherit;
+  letter-spacing: .04em;
+  cursor: pointer;
+  color: #e2dcff;
+  background: #231e3f;
+  border: 1px solid #65588d;
+  border-radius: 4px;
+  touch-action: manipulation;
+}
+button:hover, button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+#pause { position: absolute; right: 5%; top: 4%; width: 11%; height: 7%; font-size: 4cqw }
+#menu { position: absolute; top: 64%; width: 100%; text-align: center; font-size: 3.5cqw }
+#play {
+  display: block;
+  width: 56%;
+  margin: 0 auto 6%;
+  padding: 3.5% 0;
+  color: #101729;
+  background: #bcff4e;
+  font-size: 5cqw;
+  border: 0;
+  box-shadow: 0 1.2cqw #489c43, 0 2cqw #070717;
+}
+#hint { margin-top: 2%; color: #aea2d5; font-size: 3cqw }
+footer { position: absolute; width: 100%; bottom: 4%; text-align: center; font-size: 3cqw; color: #b2a7d4; letter-spacing: .11em }
+</style>
+</head>
+<body>
+<main>
+  <canvas width="360" height="540" aria-label="Snake Circuit. Collect energy bolts and avoid the walls and your tail."></canvas>
+  <button id="pause" aria-label="Pause" hidden>Ⅱ</button>
+  <section id="menu">
+    <button id="play">▶ PLAY</button>
+    <div>ARROWS / WASD OR SWIPE</div>
+    <div id="hint">COLLECT BOLTS · P TO PAUSE</div>
+  </section>
+  <footer>WOLFEUS LAKEHOUSE</footer>
+</main>
+<script type="module">
+'use strict'
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const menu = document.querySelector('#menu')
+const playButton = document.querySelector('#play')
+const pauseButton = document.querySelector('#pause')
+const footer = document.querySelector('footer')
+const lime = '#bcff4e', mint = '#47f8ae', pink = '#ff578f', gold = '#ffda61'
+const white = '#f6f4ff', ink = '#100f26', violet = '#a697dc'
+const size = 20, cell = 16, left = 20, boardTop = 100
+const directions = {
+  up: {x:0,y:-1}, down: {x:0,y:1}, left: {x:-1,y:0}, right: {x:1,y:0}
+}
+const controls = {
+  arrowup:'up', arrowdown:'down', arrowleft:'left', arrowright:'right',
+  w:'up', s:'down', a:'left', d:'right'
+}
+const scoreKey = 'snake-circuit.best'
+let best = 0
+try { best = Number(localStorage.getItem(scoreKey)) || 0 } catch {}
+let mode = 'title', score = 0, charges, body, heading, food, bonus, bonusTime
+let turns = [], swipe = null, accumulator = 0, elapsed = 0
+const same = (a,b) => a.x===b.x && a.y===b.y
+const digits = value => String(value).padStart(5,'0')
+
+function freeCell() {
+  const free = []
+  for (let y=0; y<size; y++) {
+    for (let x=0; x<size; x++) {
+      const pos = {x,y}
+      if (!body.some(part=>same(part,pos)) && (!bonus || !same(bonus,pos))) free.push(pos)
+    }
+  }
+  return free[Math.floor(Math.random()*free.length)]
+}
+function setMode(next) {
+  mode = next
+  swipe = null
+  turns = []
+  menu.hidden = footer.hidden = next==='play'
+  pauseButton.hidden = next!=='play'
+  playButton.textContent = next==='paused' ? '▶ RESUME' : next==='title' ? '▶ PLAY' : '▶ RETRY'
+}
+function start() {
+  if (mode==='play') return
+  if (mode!=='paused') {
+    score = charges = accumulator = 0
+    heading = directions.right
+    body = [{x:9,y:10},{x:8,y:10},{x:7,y:10},{x:6,y:10}]
+    food = {x:14,y:10}
+    bonus = null
+    bonusTime = 0
+  }
+  setMode('play')
+}
+function turn(next) {
+  if (mode!=='play' || turns.length>=2) return
+  const last = turns[turns.length-1] || heading
+  if (last.x*next.x+last.y*next.y===0) turns.push(next)
+}
+function pause() {
+  if (mode==='play') setMode('paused')
+}
+playButton.onclick = start
+pauseButton.onclick = pause
+window.addEventListener('blur',pause)
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() })
+window.addEventListener('keydown',event=>{
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const key = event.key.toLowerCase()
+  if (!Object.hasOwn(controls,key) && !['p','escape','enter',' '].includes(key)) return
+  event.preventDefault()
+  if (event.repeat) return
+  if (Object.hasOwn(controls,key)) turn(directions[controls[key]])
+  else if (key==='p' || key==='escape') {
+    if (mode==='paused') start()
+    else pause()
+  } else start()
+})
+canvas.onpointerdown = event=>{
+  if (mode!=='play' || swipe) return
+  canvas.setPointerCapture(event.pointerId)
+  swipe = {id:event.pointerId,x:event.clientX,y:event.clientY}
+}
+canvas.onpointermove = event=>{
+  if (swipe?.id!==event.pointerId) return
+  const dx = event.clientX-swipe.x, dy = event.clientY-swipe.y
+  if (Math.max(Math.abs(dx),Math.abs(dy))<Math.max(12,canvas.clientWidth*.045)) return
+  if (Math.abs(dx)>Math.abs(dy)) turn(dx>0 ? directions.right : directions.left)
+  else turn(dy>0 ? directions.down : directions.up)
+  swipe.x = event.clientX
+  swipe.y = event.clientY
+}
+canvas.onlostpointercapture = event=>{ if (swipe?.id===event.pointerId) swipe = null }
+function addPoints(points) {
+  score += points
+  if (score>best) {
+    best = score
+    try { localStorage.setItem(scoreKey,String(best)) } catch {}
+  }
+}
+function step() {
+  heading = turns.shift() || heading
+  const head = {x:body[0].x+heading.x,y:body[0].y+heading.y}
+  const growing = same(head,food)
+  const occupied = growing ? body.length : body.length-1
+  if (head.x<0 || head.x>=size || head.y<0 || head.y>=size ||
+      body.some((part,i)=>i<occupied && same(head,part))) {
+    setMode('over')
+    return
+  }
+  body.unshift(head)
+  if (!growing) body.pop()
+  if (bonus && same(head,bonus)) {
+    addPoints(50)
+    bonus = null
+  }
+  if (!growing) return
+  charges++
+  addPoints(10)
+  if (body.length===size*size) {
+    setMode('won')
+    return
+  }
+  // The final empty square must be available for a regular charge.
+  if (body.length===size*size-1 || charges%5===0) bonus = null
+  food = freeCell()
+  if (charges%5===0 && body.length<size*size-1) {
+    bonus = freeCell()
+    bonusTime = 6
+  }
+}
+function update(dt) {
+  if (bonus) {
+    bonusTime -= dt
+    if (bonusTime<=0) bonus = null
+  }
+  accumulator += dt
+  const interval = Math.max(.068,.185-charges*.004)
+  if (accumulator>=interval) {
+    accumulator -= interval
+    step()
+  }
+}
+function rect(x,y,w,h,color) {
+  ctx.fillStyle = color
+  ctx.fillRect(Math.round(x),Math.round(y),w,h)
+}
+function text(value,x,y,fontSize,color=white,align='center') {
+  ctx.font = 'bold '+fontSize+'px monospace'
+  ctx.fillStyle = color
+  ctx.textAlign = align
+  ctx.fillText(value,x,y)
+}
+const letters = {
+  S:[31,16,16,31,1,1,31], N:[17,25,25,21,19,19,17], A:[14,17,17,31,17,17,17],
+  K:[17,18,20,24,20,18,17], E:[31,16,16,30,16,16,31], C:[15,16,16,16,16,16,15],
+  I:[31,4,4,4,4,4,31], R:[30,17,17,30,20,18,17], U:[17,17,17,17,17,17,14],
+  T:[31,4,4,4,4,4,4]
+}
+function word(value,y,scale,color) {
+  const x = (360-(value.length*6-1)*scale)/2
+  for (const depth of [6,3,0]) {
+    for (let i=0;i<value.length;i++) {
+      for (let row=0;row<7;row++) {
+        const fill = depth===6 ? '#31204e' : depth===3 ? '#6554b0' : row<2 ? white : color
+        for (let col=0;col<5;col++) {
+          if (letters[value[i]][row] & (16>>col)) {
+            rect(x+(i*6+col)*scale,y+row*scale+depth,scale,scale,fill)
+          }
+        }
+      }
+    }
+  }
+}
+function bolt(x,y,scale,color) {
+  const pattern = ['...##','..##.','.##..','#####','..##.','.##..','.#...']
+  ctx.shadowColor = color
+  ctx.shadowBlur = 5+3*Math.sin(elapsed*6)
+  pattern.forEach((row,j)=>{
+    for (let i=0;i<5;i++) {
+      if (row[i]==='#') rect(x+(i-2.5)*scale,y+(j-3.5)*scale,scale,scale,color)
+    }
+  })
+  ctx.shadowBlur = 0
+}
+function drawSnake(parts,dir,unit,originX,originY) {
+  const point = part=>({x:originX+part.x*unit, y:originY+part.y*unit})
+  for (let i=parts.length-1;i>=0;i--) {
+    const {x,y} = point(parts[i])
+    const color = i===0 ? lime : i%2 ? '#45e49e' : '#6cf58c'
+    rect(x+1,y+1,unit-2,unit-2,color)
+    if (i>0) {
+      const next = point(parts[i-1])
+      rect(x+(next.x-x)/2+1,y+(next.y-y)/2+1,unit-2,unit-2,color)
+    }
+    rect(x+2,y+unit-4,unit-4,2,'#159766')
+    rect(x+2,y+2,unit-4,2,'#abffae')
+  }
+  const {x,y} = point(parts[0])
+  const eye = Math.max(3,Math.floor(unit/5))
+  for (const side of [-1,1]) {
+    rect(x+unit/2+dir.x*unit*.16+dir.y*side*unit*.22-eye/2,
+         y+unit/2+dir.y*unit*.16+dir.x*side*unit*.22-eye/2,eye,eye,ink)
+  }
+}
+const illustration = [
+  [8,1],[7,1],[6,1],[5,1],[5,2],[5,3],[4,3],[3,3],[2,3],[1,3],
+  [1,2],[1,1],[1,0],[0,0]
+].map(([x,y])=>({x,y}))
+function title() {
+  text('BEST   '+digits(best),180,34,13,violet)
+  word('SNAKE',64,9,lime)
+  word('CIRCUIT',145,7,mint)
+  for (let i=0;i<4;i++) {
+    const y = 227+i*28
+    for (const side of [0,1]) {
+      const x = side ? 360 : 0, sign = side ? -1 : 1
+      const length = 26+(i%2)*20
+      rect(side ? x-length : x,y,length,2,'#46386d')
+      rect(x+sign*length,y,2,10,'#46386d')
+      rect(x+sign*length-2,y+9,6,6,'#7664b3')
+    }
+  }
+  drawSnake(illustration,directions.right,24,54,224)
+  bolt(291,260,4,gold)
+}
+function board() {
+  text('SCORE',20,34,12,violet,'left')
+  text(digits(score),20,61,22,white,'left')
+  text('BEST',142,34,12,violet,'left')
+  text(digits(best),142,61,22,lime,'left')
+  rect(left-2,boardTop-2,324,324,'#645994')
+  for (let y=0;y<size;y++) {
+    for (let x=0;x<size;x++) {
+      rect(left+cell*x,boardTop+cell*y,cell,cell,(x+y)%2 ? '#191833' : '#15142e')
+    }
+  }
+  const item = (pos,color)=>bolt(left+cell*(pos.x+.5),boardTop+cell*(pos.y+.5),2,color)
+  item(food,gold)
+  if (bonus) item(bonus,pink)
+  drawSnake(body,heading,cell,left,boardTop)
+  if (bonus) {
+    text('BONUS   +50',180,454,15,pink)
+    rect(105,468,150,4,'#382548')
+    rect(105,468,Math.round(25*bonusTime),4,pink)
+  } else {
+    text('NEXT BONUS',180,454,12,violet)
+    for (let i=0;i<5;i++) rect(124+i*23,467,19,5,i<charges%5 ? lime : '#423b62')
+  }
+  text('SWIPE  /  ARROWS  /  WASD',180,512,12,violet)
+}
+function render() {
+  rect(0,0,360,540,ink)
+  if (mode==='title') title()
+  else if (mode==='play') board()
+  else {
+    text(mode==='paused' ? 'PAUSED' : mode==='won' ? 'CIRCUIT FULL' : 'GAME OVER',180,142,32,mode==='over' ? pink : lime)
+    text('SCORE   '+digits(score),180,200,20)
+    text('BEST    '+digits(best),180,235,20,lime)
+    text('LENGTH  '+body.length,180,285,15,violet)
+  }
+}
+let previous = performance.now()
+function frame(now) {
+  const dt = Math.max(0,Math.min(.1,(now-previous)/1000))
+  previous = now
+  elapsed += dt
+  if (mode==='play') update(dt)
+  render()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
