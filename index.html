@@ -57,6 +57,8 @@ button:hover, button:focus-visible { outline: 2px solid #fff; outline-offset: 2p
 }
 #hint { margin-top: 2%; color: #aea2d5; font-size: 3cqw }
 footer { position: absolute; width: 100%; bottom: 4%; text-align: center; font-size: 3cqw; color: #b2a7d4; letter-spacing: .11em }
+footer a { color: #edf3ff; display: inline-block; padding: .65em .35em; margin: -.65em -.35em; text-underline-offset: .22em; touch-action: manipulation }
+footer a:hover, footer a:focus-visible { color: #ffda61 }
 </style>
 </head>
 <body>
@@ -68,7 +70,7 @@ footer { position: absolute; width: 100%; bottom: 4%; text-align: center; font-s
     <div>ARROWS / WASD OR SWIPE</div>
     <div id="hint">COLLECT BOLTS · P TO PAUSE</div>
   </section>
-  <footer>WOLFEUS LAKEHOUSE</footer>
+  <footer><a href="https://wolfeusmishra.github.io/apps/#games">← ALL GAMES</a> · WOLFEUS LAKEHOUSE</footer>
 </main>
 <script type="module">
 'use strict'
@@ -140,6 +142,11 @@ window.addEventListener('blur',pause)
 document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() })
 window.addEventListener('keydown',event=>{
   if (event.metaKey || event.ctrlKey || event.altKey) return
+  // Let the browser activate the focused control instead of the game shortcut.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('button, a')) {
+    if (event.repeat) event.preventDefault()
+    return
+  }
   const key = event.key.toLowerCase()
   if (!Object.hasOwn(controls,key) && !['p','escape','enter',' '].includes(key)) return
   event.preventDefault()
